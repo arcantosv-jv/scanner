@@ -129,7 +129,7 @@ input[type=range],input[type=checkbox]{accent-color:var(--ac)}
   <input id="f" type="file" accept="image/*" capture="environment" hidden>
   <label class="btn alt" for="g">Elegir varias de la galería</label>
   <input id="g" type="file" accept="image/*" multiple hidden>
-  <div class="box" id="box" hidden><canvas id="cv"></canvas></div>
+  <div class="box" id="box" hidden><canvas id="cvc"></canvas></div>
   <button class="btn go" id="go" hidden>Continuar</button>
   <div id="res" hidden>
     <div class="row" id="modes">
@@ -164,11 +164,11 @@ input[type=range],input[type=checkbox]{accent-color:var(--ac)}
 
 <script>
 var ready=false,img=null,pts=[],drag=-1,sc=1;
-var st=document.getElementById('st'),cvs=document.getElementById('cv'),ctx=cvs.getContext('2d');
+var st=document.getElementById('st'),cvs=document.getElementById('cvc'),ctx=cvs.getContext('2d');
 
 function onReady(){ready=true;$('st').textContent='Listo. Toma o elige una foto del documento.';if(img)run()}
 function wait(){
-  if(typeof cv==='undefined'){setTimeout(wait,200);return}
+  if(typeof cv==='undefined'||cv.nodeType){setTimeout(wait,200);return}
   if(cv instanceof Promise){cv.then(function(m){window.cv=m;onReady()})}
   else if(cv.Mat){onReady()}
   else{cv.onRuntimeInitialized=onReady}
@@ -1885,6 +1885,7 @@ async function pptxToPdf(files){
 var CONV={word2pdf:wordToPdf,pdf2word:pdfToWord,ppt2pdf:pptxToPdf,jpg2pdf:imgsToPdf,png2pdf:imgsToPdf};
 
 show(location.hash.slice(1));
+setTimeout(function(){if(!ready)loadCv()},3000);
 </script>
 </body>
 </html>
