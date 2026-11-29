@@ -63,6 +63,8 @@ input[type=range],input[type=checkbox]{accent-color:var(--ac)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--warn:#FDA29B}}
 :root[data-theme="dark"]{--warn:#FDA29B}
 .btn.alt.warn{color:var(--warn);border-color:var(--warn)}
+.tune select{flex:1;min-width:0;padding:8px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg);font-size:.9rem}
+#addf,#addv{background:var(--ac);border-color:var(--ac);color:var(--onac)}
 .card{display:block;width:100%;box-sizing:border-box;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:20px;margin-top:12px;color:var(--fg);font-family:inherit;cursor:pointer}
 .card b{display:block;font-size:1.2rem;margin-bottom:4px}
 .card span{display:block;color:var(--mu);font-size:.9rem}
@@ -129,21 +131,30 @@ input[type=range],input[type=checkbox]{accent-color:var(--ac)}
   <input id="f" type="file" accept="image/*" capture="environment" hidden>
   <label class="btn alt" for="g">Elegir varias de la galería</label>
   <input id="g" type="file" accept="image/*" multiple hidden>
-  <div class="box" id="box" hidden><canvas id="cv"></canvas></div>
+  <div class="box" id="box" hidden><canvas id="cvc"></canvas></div>
   <button class="btn go" id="go" hidden>Continuar</button>
   <div id="res" hidden>
+    <div class="box"><canvas id="out"></canvas></div>
+    <p class="s" style="margin:12px 0 6px">Elige el estilo del escaneo</p>
     <div class="row" id="modes">
       <button data-m="color">Color</button>
       <button data-m="gray">Grises</button>
       <button data-m="bw" class="on">Blanco y negro</button>
     </div>
-    <div class="box"><canvas id="out"></canvas></div>
+    <div class="tune" id="crbox">
+      <label><input type="checkbox" id="cr"> Credencial: esquinas en blanco</label>
+      <div class="tune" id="crmore" hidden style="padding:0;background:none">
+        <label>Esquinas <input type="range" id="crr" min="0" max="8" step="0.2" value="3.2"></label>
+        <label>Hoja para frente y vuelta <select id="cpaper"><option value="letter">Carta</option><option value="a4">A4</option></select></label>
+      </div>
+    </div>
     <div class="tune">
       <label>Brillo <input type="range" id="br" min="-60" max="60" value="0"></label>
       <label>Contraste <input type="range" id="ct" min="50" max="200" value="100"></label>
       <label><input type="checkbox" id="sh"> Quitar sombras</label>
     </div>
     <div class="row"><button id="rl">↺ Izq.</button><button id="ra">Auto</button><button id="rr">Der. ↻</button></div>
+    <div class="row" id="cardbtn" hidden><button id="addf">Agregar como frente</button><button id="addv">Agregar como vuelta</button></div>
     <div class="row"><button id="add">Agregar página</button><button id="jpg">Guardar JPG</button></div>
   </div>
   <div id="exp" hidden>
@@ -164,11 +175,11 @@ input[type=range],input[type=checkbox]{accent-color:var(--ac)}
 
 <script>
 var ready=false,img=null,pts=[],drag=-1,sc=1;
-var st=document.getElementById('st'),cvs=document.getElementById('cv'),ctx=cvs.getContext('2d');
+var st=document.getElementById('st'),cvs=document.getElementById('cvc'),ctx=cvs.getContext('2d');
 
 function onReady(){ready=true;$('st').textContent='Listo. Toma o elige una foto del documento.';if(img)run()}
 function wait(){
-  if(typeof cv==='undefined'){setTimeout(wait,200);return}
+  if(typeof cv==='undefined'||cv.nodeType){setTimeout(wait,200);return}
   if(cv instanceof Promise){cv.then(function(m){window.cv=m;onReady()})}
   else if(cv.Mat){onReady()}
   else{cv.onRuntimeInitialized=onReady}
@@ -415,7 +426,7 @@ document.getElementById('go').addEventListener('click',function(){
   cv.warpPerspective(src,dst,M,new cv.Size(w,h),cv.INTER_LINEAR,cv.BORDER_CONSTANT,new cv.Scalar());
   base=document.createElement('canvas');cv.imshow(base,dst);
   src.delete();dst.delete();a.delete();b.delete();M.delete();
-  document.getElementById('res').hidden=false;document.getElementById('exp').hidden=false;count();try{rot=autoRot()}catch(err){rot=0}
+  document.getElementById('res').hidden=false;document.getElementById('exp').hidden=false;count();try{rot=autoRot()}catch(err){rot=0}autoCard();
   apply();
   out.scrollIntoView({behavior:'smooth'});
 });
@@ -432,6 +443,7 @@ function apply(){
   }
   if(rot){var r=new cv.Mat();cv.rotate(m,r,[0,cv.ROTATE_90_CLOCKWISE,cv.ROTATE_180,cv.ROTATE_90_COUNTERCLOCKWISE][rot]);m.delete();m=r}
   cv.imshow(out,m);m.delete();
+  if($('cr').checked)cardMask();
 }
 
 document.getElementById('modes').addEventListener('click',function(e){
@@ -511,7 +523,7 @@ function renderPages(){
   pages.forEach(function(p,i){
     var d=document.createElement('div'),im=document.createElement('img'),t=document.createElement('span'),r=document.createElement('div');
     d.className='th';im.src=p.url;t.textContent='Página '+(i+1);
-    [['◀',function(){mv(i,-1)}],['↻',function(){rotPage(i)}],['▶',function(){mv(i,1)}],['✕',function(){pages.splice(i,1);renderPages();count()}]].forEach(function(x){
+    [['◀',function(){mv(i,-1)}],['↻',function(){rotPage(i)}],['▶',function(){mv(i,1)}],['✕',function(){if(pages[i]&&pages[i].sheet)ine={front:null,back:null};pages.splice(i,1);renderPages();count()}]].forEach(function(x){
       var b=document.createElement('button');b.textContent=x[0];b.onclick=x[1];r.appendChild(b);
     });
     d.appendChild(im);d.appendChild(t);d.appendChild(r);th.appendChild(d);
@@ -553,11 +565,13 @@ function idb(){
   }));
 }
 function persist(){
-  idb().then(function(d){d.transaction('kv','readwrite').objectStore('kv').put(pages,'pages')}).catch(function(){});
+  idb().then(function(d){var tx=d.transaction('kv','readwrite').objectStore('kv');tx.put(pages,'pages');tx.put(ine,'ine')}).catch(function(){});
 }
 function restore(){
   idb().then(function(d){
     var q=d.transaction('kv').objectStore('kv').get('pages');
+    var q2=d.transaction('kv').objectStore('kv').get('ine');
+    q2.onsuccess=function(){if(q2.result)ine=q2.result};
     q.onsuccess=function(){
       if(q.result&&q.result.length){pages=q.result;renderPages();count();if(!img)$('exp').hidden=false}
     };
@@ -572,7 +586,7 @@ $('clr').addEventListener('click',function(){
     return;
   }
   clearTimeout(clrT);clrT=0;b.textContent='Vaciar páginas';b.classList.remove('warn');
-  pages=[];queue=[];base=null;img=null;pts=[];
+  pages=[];queue=[];base=null;img=null;pts=[];ine={front:null,back:null};
   $('res').hidden=true;$('box').hidden=true;$('go').hidden=true;$('exp').hidden=true;
   renderPages();count();
   st.textContent='Páginas borradas. Toma una foto para empezar de nuevo.';
@@ -1884,7 +1898,72 @@ async function pptxToPdf(files){
 }
 var CONV={word2pdf:wordToPdf,pdf2word:pdfToWord,ppt2pdf:pptxToPdf,jpg2pdf:imgsToPdf,png2pdf:imgsToPdf};
 
+/* Credencial: esquinas en blanco y hoja con frente y vuelta */
+var ine={front:null,back:null};
+function rrPath(g,x,y,w,h,r){
+  g.moveTo(x+r,y);g.lineTo(x+w-r,y);g.arcTo(x+w,y,x+w,y+r,r);g.lineTo(x+w,y+h-r);g.arcTo(x+w,y+h,x+w-r,y+h,r);
+  g.lineTo(x+r,y+h);g.arcTo(x,y+h,x,y+h-r,r);g.lineTo(x,y+r);g.arcTo(x,y,x+r,y,r);g.closePath();
+}
+function syncCard(){
+  var on=$('cr').checked;
+  $('crmore').hidden=!on;$('cardbtn').hidden=!on;$('add').hidden=on;
+}
+function cardMask(){
+  var W=out.width,H=out.height,r=Math.min(+$('crr').value/85.6*Math.max(W,H),Math.min(W,H)/2),g=out.getContext('2d');
+  g.save();g.beginPath();g.rect(0,0,W,H);rrPath(g,0,0,W,H,r);
+  g.fillStyle='#ffffff';g.fill('evenodd');g.restore();
+}
+function autoCard(){
+  var r=Math.max(base.width,base.height)/Math.min(base.width,base.height),on=r>=1.5&&r<=1.68;
+  $('cr').checked=on;syncCard();
+  if(on){
+    mode='color';
+    Array.prototype.forEach.call($('modes').children,function(b){b.classList.toggle('on',b.getAttribute('data-m')==='color')});
+    st.textContent='Se detectó una credencial: esquinas en blanco y modo Color. Puedes cambiarlo abajo.';
+  }
+}
+['cr','crr','cpaper'].forEach(function(id){
+  $(id).addEventListener('input',function(){syncCard();sched()});
+  $(id).addEventListener('change',function(){syncCard();sched()});
+});
+function afterAdd(msg){
+  base=null;$('res').hidden=true;renderPages();count();
+  if(queue.length){loadFile(queue.shift());count();st.textContent=msg+' Cargando la siguiente foto…'}
+  else{$('box').hidden=true;$('go').hidden=true;$('exp').hidden=false;st.textContent=msg}
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function composeSheet(){
+  var P=$('cpaper').value==='a4'?[210,297]:[215.9,279.4],k=250/25.4,W=Math.round(P[0]*k),H=Math.round(P[1]*k);
+  var c=document.createElement('canvas');c.width=W;c.height=H;
+  var g=c.getContext('2d');g.fillStyle='#ffffff';g.fillRect(0,0,W,H);
+  return Promise.all([ine.front,ine.back].map(function(s){return s?loadImg(s.url):null})).then(function(ims){
+    var y=25*k,rad=(+$('crr').value)*k;
+    ims.forEach(function(im){
+      var h0=54*k;
+      if(im){
+        var s=85.6*k/Math.max(im.naturalWidth,im.naturalHeight),dw=im.naturalWidth*s,dh=im.naturalHeight*s,x=(W-dw)/2;
+        g.drawImage(im,x,y,dw,dh);
+        g.beginPath();rrPath(g,x,y,dw,dh,rad);g.strokeStyle='#b0b0b0';g.lineWidth=2;g.stroke();
+        h0=dh;
+      }
+      y+=h0+12*k;
+    });
+    var e={url:c.toDataURL('image/jpeg',0.92),w:W,h:H,sheet:true},i=pages.findIndex(function(p){return p.sheet});
+    if(i>=0)pages[i]=e;else pages.push(e);
+  });
+}
+function addCard(side){
+  if(!base)return;
+  ine[side]=cur();
+  composeSheet().then(function(){
+    afterAdd('Credencial: '+(side==='front'?'frente':'vuelta')+' agregado a la hoja.'+(ine.front&&ine.back?' La hoja está completa.':(side==='front'?' Ahora toma la foto de la vuelta.':' Falta el frente.')));
+  });
+}
+$('addf').addEventListener('click',function(){addCard('front')});
+$('addv').addEventListener('click',function(){addCard('back')});
+
 show(location.hash.slice(1));
+setTimeout(function(){if(!ready)loadCv()},3000);
 </script>
 </body>
 </html>
